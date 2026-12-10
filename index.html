@@ -56,11 +56,317 @@ nav .module-passed[aria-current=page]{background:#d9f3e1;border-color:#91cda5}
 nav .module-locked[aria-current=page]{background:#e0e3e1;border-color:#cdd3cf}
 .module-entry .module-status{display:block;font-size:.76rem;line-height:1.25;margin-top:3px}
 nav .module-entry .module-status{padding-left:30px}
+.book-cover{background:#fdfbf4;border:1px solid #dedbc9;border-radius:15px;padding:clamp(18px,4vw,38px);margin-bottom:12px}
+.book-cover h1{font-size:clamp(29px,4.8vw,49px);max-width:27ch;margin:10px 0 14px}
+.book-crumb{color:#365049;font-size:.88rem;font-weight:650;margin:0}
+.book-cover progress{display:block;max-width:280px;margin:10px 0 0}
+.book-chapters{list-style:none;padding:0;margin:14px 0 0;display:grid;gap:7px}
+.book-chapters button{width:100%;text-align:left;min-height:44px}
+.book-chapters small{color:#3d5e50;display:block}
+.book-page{padding:clamp(17px,4vw,38px);border:1px solid #dedbc9;border-radius:15px;background:#fffefa}
+.book-page article{width:100%;max-width:69ch;margin:0 auto;font-size:1.06rem;line-height:1.72}
+.book-page h2{font-size:clamp(21px,3vw,28px);margin:24px 0 10px}
+.book-page article>section:first-child h2{margin-top:0}
+.book-terms{display:grid;gap:10px;margin:0}
+.book-terms div{background:#f2f5ef;border-radius:8px;padding:10px 14px}
+.book-terms dd{margin:2px 0 0}
+.book-example,.book-key{padding:10px 16px 14px;margin:18px 0;border-radius:10px;border-left:4px solid #659581}
+.book-example{background:#edf6f2}.book-key{background:#fff2ce;border-color:#ab7b24}
+.book-example h2,.book-key h2{margin-top:4px}.book-example p,.book-key p{margin-bottom:0}
+.book-actions{display:flex;align-items:center;justify-content:space-between;gap:9px;flex-wrap:wrap;margin:12px 0}
+.book-actions button,.book-cover button,.book-page button{min-height:44px}
+.book-review-answer{margin-top:12px;background:#edf6f2;border-radius:8px;padding:12px}
+.book-guides dt{font-weight:700}.book-guides dd{margin-bottom:10px}
+.book-flow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:14px 0 0;padding:0;list-style:none}
+.book-flow li{background:#fff;border-radius:6px;padding:8px 10px}.book-flow strong{display:block}
+@media(max-width:560px){.book-page article{font-size:1rem}.book-flow{grid-template-columns:1fr}.book-actions button{flex:1 1 135px}}
 </style>
 </head>
 <body><header><strong class="brand">HACCP Academy</strong><div class="header-actions"><button id="home" type="button">Огляд курсу</button><button type="button" id="account-button" data-go="account" hidden>Мій акаунт</button></div></header>
 <div class="layout"><aside><div class="navtitle">ПРОГРАМА КУРСУ</div><button type="button" id="mobile-menu" class="mobile-menu" aria-controls="navigation" aria-expanded="false">Зміст курсу</button><nav id="navigation" aria-label="Модулі курсу"></nav></aside><main id="content" tabindex="-1"></main></div>
 <script>
+const chapterTerms = [
+  [
+    [
+      "Як система попереджає небезпеки",
+      "НАССР",
+      "Система аналізу небезпечних чинників і контролю у критичних точках.",
+      "Захід керування",
+      "Дія, яка попереджає небезпеку або знижує її до прийнятного рівня."
+    ],
+    [
+      "Джерело небезпеки та шлях її перенесення",
+      "Небезпечний чинник",
+      "Біологічний, хімічний або фізичний чинник, що може зашкодити споживачеві.",
+      "Перехресне забруднення",
+      "Перенесення небезпечного чинника між продуктами, поверхнями, руками або інвентарем."
+    ],
+    [
+      "Як правило стає записом про виконання",
+      "Програма-передумова",
+      "Регулярні умови й заходи, на яких ґрунтується безпечна робота харчоблоку.",
+      "Запис",
+      "Заповнений доказ того, що операцію виконано або перевірено."
+    ],
+    [
+      "Як документи відображають реальну роботу",
+      "Локальна схема",
+      "Схема приміщень і маршрутів конкретного харчоблоку.",
+      "Чинна процедура",
+      "Затверджена версія порядку, яку застосовують під час роботи."
+    ]
+  ],
+  [
+    [
+      "Де проходить межа між чистими й брудними операціями",
+      "Робоча зона",
+      "Ділянка, призначена для визначених продуктів, інвентарю або операцій.",
+      "Потік",
+      "Маршрут руху людей, продуктів, посуду чи відходів."
+    ],
+    [
+      "Як розвести потоки у просторі й часі",
+      "Перетин потоків",
+      "Місце або момент, де різні маршрути можуть зіткнутися.",
+      "Розділення в часі",
+      "Використання спільної ділянки в різні проміжки зі встановленою черговістю."
+    ],
+    [
+      "Що перевіряють перед поверненням зони до роботи",
+      "Допуск зони після ремонту",
+      "Підтвердження, що ділянку оглянуто та підготовлено для роботи.",
+      "Сторонній предмет",
+      "Предмет або уламок, який може потрапити в їжу."
+    ],
+    [
+      "Як несправність мереж впливає на їжу",
+      "Конденсат",
+      "Краплі води, що утворюються на охолодженій поверхні.",
+      "Комунікації",
+      "Інженерні мережі й системи харчоблоку, зокрема вода, вентиляція та стоки."
+    ]
+  ],
+  [
+    [
+      "Хто ухвалює рішення про допуск до зміни",
+      "Допуск до роботи",
+      "Рішення про можливість виконувати визначені операції згідно з чинним порядком.",
+      "Повідомлення про симптоми",
+      "Інформація, яку працівник передає відповідальному до контакту з їжею, якщо симптоми можуть впливати на безпечність."
+    ],
+    [
+      "Як безпечно перейти від сировини до готової їжі",
+      "Гігієна рук",
+      "Миття і, коли це передбачено, інші дії з очищення рук у потрібні моменти.",
+      "Захисний одяг",
+      "Робочий одяг, який зменшує ризик перенесення забруднення."
+    ],
+    [
+      "Як підтвердити, що навчання спрацювало",
+      "Інструктаж",
+      "Пояснення вимог і дій для конкретної роботи або відвідування.",
+      "Перевірка навчання",
+      "Спостереження, демонстрація чи оцінювання, що показує здатність застосувати вивчене."
+    ]
+  ],
+  [
+    [
+      "Оцінка постачальника на основі фактів",
+      "Критерій оцінки",
+      "Умова, за якою оцінюють роботу постачальника.",
+      "Повторюваність",
+      "Поява подібної невідповідності під час кількох поставок."
+    ],
+    [
+      "Що перевіряють до прийняття продукту",
+      "Вхідний контроль",
+      "Перевірка партії за визначеними критеріями під час приймання.",
+      "Партія",
+      "Ідентифікована кількість продукції, яку можна простежити за записами."
+    ],
+    [
+      "Ідентифікація, відокремлення і рішення",
+      "Невідповідність",
+      "Зафіксоване невиконання встановленої вимоги.",
+      "Ізоляція партії",
+      "Відокремлення продукції для запобігання використанню до рішення."
+    ]
+  ],
+  [
+    [
+      "Як розміщення запасів захищає готову їжу",
+      "Товарне сусідство",
+      "Порядок розміщення продукції, що враховує сумісність і ризик забруднення.",
+      "Готова до споживання їжа",
+      "Продукція, яку споживають без додаткового етапу обробки для усунення небезпеки."
+    ],
+    [
+      "Що записати, коли змінилися умови зберігання",
+      "Холодовий ланцюг",
+      "Безперервне підтримання потрібного температурного режиму під час зберігання та переміщення.",
+      "Температурне відхилення",
+      "Вихід показника за встановлені для продукту або етапу умови."
+    ],
+    [
+      "Черговість використання запасів",
+      "Ротація запасів",
+      "Встановлена черговість використання придатних партій.",
+      "Строк після відкриття",
+      "Допустимий період використання продукту після відкриття за умовами виробника чи процедури."
+    ],
+    [
+      "Як простежити партію під час передачі",
+      "Простежуваність",
+      "Можливість встановити походження, переміщення та одержувача продукції за записами.",
+      "Одержувач",
+      "Сторона, що приймає ідентифіковану партію."
+    ]
+  ],
+  [
+    [
+      "Вибір засобу, режим і час контакту",
+      "Санітарна обробка",
+      "Передбачені дії з очищення і, коли це потрібно, дезінфекції.",
+      "Експозиція",
+      "Встановлений час контакту засобу з поверхнею."
+    ],
+    [
+      "Маршрут від брудного посуду до чистого",
+      "Чистий потік",
+      "Рух уже підготовленого або вимитого посуду, продукту чи інвентарю.",
+      "Повторне забруднення",
+      "Забруднення після миття, обробки або іншого контрольного етапу."
+    ],
+    [
+      "Як звірити запис із результатом перевірки",
+      "Змив",
+      "Зразок із поверхні для перевірки за визначеним порядком.",
+      "Ефективність обробки",
+      "Здатність виконаної обробки досягти потрібного результату."
+    ],
+    [
+      "Зберігання та ідентифікація хімічних засобів",
+      "Робочий розчин",
+      "Засіб, підготовлений до застосування за інструкцією.",
+      "Маркування тари",
+      "Позначення, яке дозволяє визначити, що міститься в ємності."
+    ]
+  ],
+  [
+    [
+      "Коли й куди переміщують відходи",
+      "Маршрут відходів",
+      "Визначений шлях від місця накопичення до видалення.",
+      "Зона накопичення",
+      "Відведене місце тимчасового зберігання відходів."
+    ],
+    [
+      "Огляд запасів і шляхів проникнення",
+      "Ознаки шкідників",
+      "Спостереження, які вказують на можливу присутність шкідників.",
+      "Шлях проникнення",
+      "Місце, через яке шкідник може потрапити до приміщення."
+    ],
+    [
+      "Придатність води та записи питного режиму",
+      "Питний режим",
+      "Порядок забезпечення питною водою на конкретному об’єкті.",
+      "Джерело води",
+      "Система або точка, з якої харчоблок отримує воду."
+    ],
+    [
+      "Придатність матеріалу для конкретної страви",
+      "Матеріал для контакту з їжею",
+      "Матеріал тари, упаковки чи інвентарю, що використовується в межах передбаченого контакту.",
+      "Умови застосування",
+      "Обмеження за температурою, видом їжі або іншим параметром."
+    ]
+  ],
+  [
+    [
+      "Від розморожування до порціонування",
+      "Дефростація",
+      "Розморожування за встановленим для продукту порядком.",
+      "Технологічний етап",
+      "Окрема операція в послідовності виробництва."
+    ],
+    [
+      "За якими даними вирішують, чи можна видавати партію",
+      "Статус партії",
+      "Зафіксоване рішення щодо допустимості подальшого використання.",
+      "Контрольний запис",
+      "Дані про виконану перевірку та її фактичний результат."
+    ],
+    [
+      "Що змінюється в меню при заміні інгредієнта",
+      "Алерген",
+      "Компонент їжі, що може спричинити алергічну реакцію у чутливої людини.",
+      "Перехресний контакт",
+      "Ненавмисне перенесення алергену через продукт, поверхню чи інвентар."
+    ],
+    [
+      "Які документи супроводжують передачу продукції",
+      "Ідентифікатор партії",
+      "Позначення, що пов’язує продукт із його виробництвом або надходженням.",
+      "Супровідний документ",
+      "Запис, що пов’язує партію з умовами передачі та одержувачем."
+    ]
+  ],
+  [
+    [
+      "Як перевірити послідовність етапів на місці",
+      "Блок-схема процесу",
+      "Послідовність фактичних етапів виробництва або обігу.",
+      "Підтвердження на місці",
+      "Зіставлення схеми з реальною роботою харчоблоку."
+    ],
+    [
+      "Коли етап належить до ККТ",
+      "Критична контрольна точка",
+      "Етап, де контроль є істотним для керування значущим небезпечним чинником за планом НАССР.",
+      "Критична межа",
+      "Критерій, що відрізняє прийнятний стан у ККТ від неприйнятного."
+    ],
+    [
+      "Три різні способи перевірки контролю",
+      "Моніторинг",
+      "Поточне спостереження або вимірювання за планом.",
+      "Валідація та верифікація",
+      "Підтвердження дієвості заходу та перевірка роботи впровадженої системи відповідно."
+    ],
+    [
+      "Як відновити контроль і не допустити повторення",
+      "Корекція",
+      "Дія для усунення виявленої невідповідності.",
+      "Коригувальна дія",
+      "Дія для усунення причини невідповідності та запобігання її повторенню."
+    ]
+  ],
+  [
+    [
+      "Як описати факт, який можна перевірити",
+      "Доказ спостереження",
+      "Запис, фото або інший матеріал, що підтверджує конкретний факт.",
+      "Зауваження",
+      "Зафіксована проблема з прив’язкою до місця й обставин."
+    ],
+    [
+      "З яких часових обмежень починають графік",
+      "Фіксований інтервал",
+      "Час операції, який потрібно врахувати під час планування інших потоків.",
+      "Часове вікно",
+      "Проміжок, у який можна виконати операцію без конфлікту з іншими потоками."
+    ],
+    [
+      "Які докази потрібні, щоб закрити зауваження",
+      "Перевірка ефективності",
+      "Підтвердження, що виконаний захід досяг потрібного результату.",
+      "Закриття зауваження",
+      "Фіксація завершення після виконання погоджених дій і передбаченої перевірки."
+    ]
+  ]
+];
+
 const textbook = [
   [
     [
@@ -432,13 +738,13 @@ function loadState(key = storageKey()) {
   return {completed: {}, attempts: [], drafts: {}};
 }
 let state;
-function save() {
+function save(sync = true) {
   try {
     window.localStorage.setItem(storageKey(), JSON.stringify(state));
   } catch {
     diskAvailable = false;
   }
-  queueProgressSync();
+  if (sync) queueProgressSync();
 }
 const main = document.querySelector("#content");
 const navigation = document.querySelector("#navigation");
@@ -476,7 +782,7 @@ const officialAttempts = target => state.attempts.filter(item => item.target ===
 const passed = index => officialAttempts(String(index)).some(item => item.score >= Math.ceil(item.ids.length * PASS));
 const openModule = index => modules.slice(0, index).every((_, previous) => passed(previous));
 function currentModule(route = window.location.hash.slice(1)) {
-  const selected = routeIndex(route, /^mod-(\d+)$/);
+  const selected = routeIndex(route, /^mod-(\d+)(?:-lesson-\d+)?$/);
   if (selected >= 0 && openModule(selected)) return selected;
   return modules.findIndex((_, index) => openModule(index) && !passed(index));
 }
@@ -562,7 +868,7 @@ function progressCard() {
 function overview() {
   const next = modules.findIndex((_, index) => !passed(index));
   const unfinished = Object.values(state.drafts).find(item => !item.practice && item.target === (next < 0 ? FINAL : String(next)));
-  const nextRoute = unfinished ? `attempt-${unfinished.key}` : next < 0 ? FINAL : moduleRoute(next);
+  const nextRoute = unfinished ? `attempt-${unfinished.key}` : next < 0 ? FINAL : resumeLesson(next);
   return hero("HACCP Academy 2.0", "НАССР у шкільному харчоблоці",
     "Курс для заступника директора з організації харчування. Підручник пояснює процедури на прикладах зі шкільного харчоблоку. Після уроків можна перевірити знання в тестах.",
     `<div class="row">${link(nextRoute, state.lastLesson || state.attempts.length ? "Продовжити" : "Почати курс", true)}${link("practice", "Практикум")}</div>`) +
@@ -573,29 +879,76 @@ function overview() {
       return `<button class="tile module-entry ${status.className}" data-go="${moduleRoute(index)}"><small>Модуль ${index + 1} · ${lessons.length} уроки</small><strong>${esc(title)}</strong><small class="module-status">${status.text}</small></button>`;
     }).join("")}</div>`;
 }
-function moduleView(index, practice = false) {
+function textbookRoute(index, lessonIndex, practice = false) {
+  return (practice ? "practice-" + (index + 1) : moduleRoute(index)) + "-lesson-" + (lessonIndex + 1);
+}
+function resumeLesson(index, practice = false) {
+  const last = state.lastLesson?.split(".").map(Number);
+  const lessons = modules[index][2];
+  if (last?.[0] === index + 1 && lessons[last[1] - 1] && !completed(state.lastLesson)) {
+    return textbookRoute(index, last[1] - 1, practice);
+  }
+  const unread = lessons.findIndex((_, lessonIndex) => !completed(lessonId(index, lessonIndex)));
+  return textbookRoute(index, Math.max(0, unread), practice);
+}
+function moduleView(index, practice = false, page = null) {
   const [title, period, lessons] = modules[index];
-  const completeCount = lessons.filter((_, lessonIndex) => completed(lessonId(index, lessonIndex))).length;
   if (!practice && !openModule(index)) {
     return hero("Модуль заблоковано", title, "Щоб відкрити цей модуль, склади попередні модульні тести щонайменше на 90%.",
       link(moduleRoute(Math.max(0, modules.findIndex((_, cursor) => !passed(cursor)))), "До поточного модуля", true));
   }
-  let control = `<button type="button" class="primary" data-start="${index}" data-practice="${practice || !ready(index)}">${practice || !ready(index) ? "Почати тренувальний тест" : "Почати модульний тест"}</button>`;
-  if (!practice && !ready(index)) control += '<p class="muted">Модульний залік відкриється після формування банку з 50 запитань. Тренування зберігається окремо.</p>';
-  return hero(practice ? "Практикум" : period, title, `${completeCount} із ${lessons.length} уроків опрацьовано`) +
-    lessons.map(([name, , source], lessonIndex) => {
-      const id = lessonId(index, lessonIndex);
-      const notes = index === 0 ? foundation.filter(item => item[0] === lessonIndex) : [];
-      return `<details id="lesson-${id}" data-lesson="${id}" ${state.lastLesson === id ? "open" : ""}>
-      <summary>${id} ${esc(name)}${completed(id) ? " · Опрацьовано" : ""}</summary>
-      <div class="textbook-lesson"><h3>Пояснення теми</h3><p>${esc(textbook[index][lessonIndex][0])}</p><h3>Приклад із поясненням</h3><p>${esc(textbook[index][lessonIndex][1])}</p>
-      <div class="textbook-summary"><h3>Що варто запам’ятати</h3><p>${esc(textbook[index][lessonIndex][2])}</p></div></div>
-      ${index === 0 ? `<details><summary>Вимоги та відповідальність</summary><dl>${foundationGuides[lessonIndex].slice(2).map((paragraph, item) => `<dt><strong>${guideLabels[item + 2]}</strong></dt><dd>${esc(paragraph)}</dd>`).join("")}</dl></details>` : ""}
-      ${notes.length ? `<details><summary>Конспект до тесту</summary><ul>${notes.map(item => `<li>${esc(item[3].replace(/^\+ /, ""))}</li>`).join("")}</ul></details>` : ""}
-      <p class="source">Першоджерело · ${esc(source)}</p>
-      <button type="button" data-complete="${id}">${completed(id) ? "✓ Опрацьовано" : "Позначити опрацьованим"}</button></details>`;
-    }).join("") +
-    `<section class="card"><h2>${practice || !ready(index) ? "Самоперевірка" : "Модульний тест"}</h2><p>${ready(index) && !practice ? "10 запитань · прохідний бал 9/10 · повторні спроби без обмежень" : "Результат самоперевірки не відкриває наступний модуль."}</p>${control}</section>`;
+
+  const chapterRoute = practice ? "practice-" + (index + 1) : moduleRoute(index);
+  const completeCount = lessons.filter((_, lessonIndex) => completed(lessonId(index, lessonIndex))).length;
+  const training = practice || !ready(index);
+  const control = '<button type="button" class="primary" data-start="' + index + '" data-practice="' + training + '">' +
+    (training ? "Почати тренувальний тест" : "Почати модульний тест") + "</button>";
+  if (page === null || !lessons[page]) {
+    return '<section class="book-cover"><p class="book-crumb">Підручник / Модуль ' + (index + 1) + ' / ' + esc(period) + '</p><h1>' + esc(title) + '</h1>' +
+      '<p>' + completeCount + ' із ' + lessons.length + ' тем опрацьовано</p>' +
+      '<div class="row">' + link(resumeLesson(index, practice), completeCount ? "Продовжити читання" : "Читати першу тему", true) + '</div></section>' +
+      '<section class="card"><h2>Зміст модуля</h2><ol class="book-chapters">' + lessons.map(([name], lessonIndex) => {
+        const id = lessonId(index, lessonIndex);
+        const [subtopic] = chapterTerms[index][lessonIndex];
+        return '<li><button type="button" data-go="' + textbookRoute(index, lessonIndex, practice) + '"><strong>' + id + ' ' + esc(name) +
+          (completed(id) ? ' · ✓ Опрацьовано' : '') + '</strong><small>' + esc(subtopic) + '</small></button></li>';
+      }).join("") + '</ol></section>' +
+      '<section id="chapter-test" class="card"><h2>' + (training ? "Практика після читання" : "Модульний тест") + '</h2><p>' +
+      (training ? "Тренувальна спроба допоможе повторити матеріал. Вона не зараховується як модульний тест." : "10 запитань · прохідний бал 9/10 · повторні спроби без обмежень") +
+      '</p>' + control + '</section>';
+  }
+
+  const id = lessonId(index, page);
+  if (state.lastLesson !== id) { state.lastLesson = id; save(false); }
+  const [name, , source, prompt, answer, , explanation] = lessons[page];
+  const [subtopic, termOne, defOne, termTwo, defTwo] = chapterTerms[index][page];
+  const [theory, example, keyPoint] = textbook[index][page];
+  const terms = [[termOne, defOne], [termTwo, defTwo]];
+  const workFlow = index === 0 && page === 1 ? '<ol class="book-flow"><li><strong>1. Джерело</strong>Сира сировина</li><li><strong>2. Перенесення</strong>Спільна дошка</li><li><strong>3. Продукт</strong>Готовий хліб</li></ol>' : "";
+  const guide = index === 0
+    ? '<section><h2>На харчоблоці</h2><dl class="book-guides">' + foundationGuides[page].slice(2).map((paragraph, item) =>
+      '<dt>' + esc(guideLabels[item + 2]) + '</dt><dd>' + esc(paragraph) + '</dd>').join("") + '</dl></section>' : "";
+  const notes = index === 0 ? foundation.filter(item => item[0] === page) : [];
+  const notesSection = notes.length ? '<section><h2>До модульного тесту</h2><ul>' +
+      notes.map(item => '<li>' + esc(item[3].replace(/^\+ /, "")) + '</li>').join("") + '</ul></section>' : "";
+  const contents = link(chapterRoute, "Зміст модуля");
+  const previous = page > 0 ? link(textbookRoute(index, page - 1, practice), "← Попередня") : contents;
+  const next = page + 1 < lessons.length ? link(textbookRoute(index, page + 1, practice), "Наступна →", true) : contents;
+  return '<header class="book-cover"><p class="book-crumb">Підручник / ' + esc(title) + '</p><h1>' + id + ' ' + esc(name) + '</h1>' +
+    '<p>Сторінка ' + (page + 1) + ' із ' + lessons.length + ' <span id="book-completed">' + (completed(id) ? ' · ✓ Опрацьовано' : '') + '</span></p>' +
+    '<div class="row">' + contents + '</div><progress aria-label="Сторінка модуля" value="' + (page + 1) + '" max="' + lessons.length + '"></progress></header>' +
+    '<div class="book-page"><article><section><h2>' + esc(subtopic) + '</h2><p>' + esc(theory) + '</p></section>' +
+    '<section><h2>Ключові терміни</h2><dl class="book-terms">' + terms.map(([term, definition]) =>
+      '<div><dt><strong>' + esc(term) + '</strong></dt><dd>' + esc(definition) + '</dd></div>').join("") + '</dl></section>' +
+    '<section class="book-example"><h2>Приклад зі шкільного харчоблоку</h2><p>' + esc(example) + '</p>' + workFlow + '</section>' +
+    '<section class="book-key"><h2>Важливо запам’ятати</h2><p><strong>' + esc(keyPoint) + '</strong></p></section>' +
+    guide + notesSection +
+    '<section><h2>Пригадай без підказки</h2><p>' + esc(prompt) + '</p><button type="button" id="book-answer-button" aria-expanded="false" aria-controls="book-answer">Показати пояснення</button>' +
+    '<div id="book-answer" class="book-review-answer" hidden><strong>' + esc(answer) + '</strong><br>' + esc(explanation) + '</div></section>' +
+    '<p class="source">Першоджерело · ' + esc(source) + '</p></article></div>' +
+    '<nav class="book-actions" aria-label="Гортання сторінок">' + previous + '<button type="button" data-complete="' + id + '"' +
+    (completed(id) ? ' disabled' : '') + '>' + (completed(id) ? "✓ Опрацьовано" : "Позначити опрацьованою") + '</button>' + next + '</nav>' +
+    (page + 1 === lessons.length ? '<section class="card"><h2>Завершення модуля</h2><p>Повтори ключові терміни або переходь до перевірки знань.</p>' + control + '</section>' : "");
 }
 function finalView() {
   return hero("Екзаменаційний центр", "Підсумковий іспит",
@@ -661,8 +1014,16 @@ function historyView() {
     const topic = lessonId(q.moduleIndex, q.lessonIndex);
     weak.set(topic, (weak.get(topic) || 0) + 1);
   }));
+  const recent = Object.entries(state.completed).flatMap(([id, when]) => {
+    const [chapter, lesson] = id.split(".").map(Number);
+    const title = modules[chapter - 1]?.[2][lesson - 1]?.[0];
+    return title && Date.now() - Date.parse(when) >= 86400000 ? [{chapter, lesson, title, when}] : [];
+  }).sort((a,b) => b.when.localeCompare(a.when)).slice(0,4);
+  const spaced = '<section class="card"><h2>Повторення після перерви</h2><p>Повернися до запитання наприкінці теми наступного дня, а потім приблизно за тиждень. Спочатку сформулюй відповідь з пам’яті, тоді звір її з поясненням.</p>' +
+    (recent.length ? '<ol class="book-chapters">' + recent.map(({chapter, lesson, title}) => '<li>' +
+      link(textbookRoute(chapter - 1, lesson - 1, !openModule(chapter - 1)), title) + '</li>').join("") + '</ol>' : '') + '</section>';
   return hero("Особистий кабінет", "Історія та повторення", "Повертайся до спроб і знаходь теми, у яких помилки повторюються.") +
-    progressCard() + `<section class="card"><h2>Теми для повторення</h2>
+    progressCard() + spaced + `<section class="card"><h2>Теми для повторення</h2>
     ${weak.size ? `<ul>${[...weak].sort((a,b) => b[1]-a[1]).slice(0,8).map(([topic,count]) => {
       const [m,l] = topic.split(".").map(Number);
       return `<li><button data-lesson-go="${topic}" data-module-route="practice-${m}">${esc(modules[m-1][2][l-1][0])} · помилок ${count}</button></li>`;
@@ -694,22 +1055,24 @@ function render() {
   }
 
   const route = window.location.hash.slice(1) || "overview";
-  const moduleIndex = routeIndex(route, /^mod-(\d+)$/);
-  const practiceIndex = routeIndex(route, /^practice-(\d+)$/);
+  const pageRoute = route.match(/^(mod|practice)-(\d+)(?:-lesson-(\d+))?$/);
+  const moduleIndex = pageRoute ? Number(pageRoute[2]) - 1 : -1;
+  const validModule = moduleIndex >= 0 && moduleIndex < modules.length;
+  const practicePage = pageRoute?.[1] === "practice";
+  const page = pageRoute?.[3] ? Number(pageRoute[3]) - 1 : null;
   const navLink = (id, title, label) => `<button data-go="${id}" ${id === route ? 'aria-current="page"' : ""}><span>${label}</span>${esc(title)}</button>`;
   const current = currentModule(route);
   navigation.innerHTML = modules.map(([title], index) => {
     const id = moduleRoute(index);
     const status = moduleStatus(index, current);
-    return `<button class="module-entry ${status.className}" data-go="${id}" ${id === route ? 'aria-current="page"' : ""}><span aria-hidden="true">${status.icon}</span>${esc(title)}<small class="module-status">${status.text}</small></button>`;
+    return `<button class="module-entry ${status.className}" data-go="${id}" ${id === route || (!practicePage && validModule && index === moduleIndex) ? 'aria-current="page"' : ""}><span aria-hidden="true">${status.icon}</span>${esc(title)}<small class="module-status">${status.text}</small></button>`;
   }).join("") +
     navLink(FINAL, "Іспит", openExam() ? "✓" : "🔒") +
     navLink("practice", "Практикум", "◈") +
     navLink("history", "Історія й повторення", "↻") +
     navLink("sources", "Матриця джерел", "☰");
   if (route === "account") main.innerHTML = accountView();
-  else if (moduleIndex >= 0) main.innerHTML = moduleView(moduleIndex);
-  else if (practiceIndex >= 0) main.innerHTML = moduleView(practiceIndex, true);
+  else if (validModule) main.innerHTML = moduleView(moduleIndex, practicePage, page);
   else if (route === FINAL) main.innerHTML = finalView();
   else if (route === "practice") main.innerHTML = practiceView();
   else if (route === "history") main.innerHTML = historyView();
@@ -717,35 +1080,31 @@ function render() {
   else if (route.startsWith("attempt-")) main.innerHTML = attemptView(route.slice(8));
   else if (/^result-\d+$/.test(route)) main.innerHTML = resultView(Number(route.slice(7)));
   else main.innerHTML = overview();
-  if (state.lastLesson && main.querySelector(`[data-lesson="${state.lastLesson}"][open]`) && document.body.dataset.jump === "yes") {
-    const lesson = main.querySelector(`[data-lesson="${state.lastLesson}"]`);
-    lesson.querySelector("summary").focus();
-    lesson.scrollIntoView({block:"start"});
-    delete document.body.dataset.jump;
-  } else {
-    main.focus({preventScroll:true});
-    window.scrollTo(0, 0);
-  }
+  main.focus({preventScroll:true});
+  window.scrollTo(0, 0);
 }
 document.querySelector("#home").addEventListener("click", () => go("overview"));
 document.addEventListener("click", event => {
   const button = event.target.closest("button");
   if (!button || !currentUser) return;
   const {go: destination, start: target, practice, complete, position, lessonGo, moduleRoute: lessonRoute} = button.dataset;
-  if (destination) go(destination);
+  if (button.id === "book-answer-button") {
+    const answer = document.querySelector("#book-answer");
+    answer.hidden = !answer.hidden;
+    button.setAttribute("aria-expanded", String(!answer.hidden));
+    button.textContent = answer.hidden ? "Показати пояснення" : "Приховати пояснення";
+  } else if (destination) go(destination);
   else if (target) start(target, practice === "true");
   else if (complete) {
     state.completed[complete] = new Date().toISOString();
     state.lastLesson = complete;
     save();
     button.textContent = "✓ Опрацьовано";
-    const summary = button.closest("details").querySelector("summary");
-    if (!summary.textContent.endsWith(" · Опрацьовано")) summary.textContent += " · Опрацьовано";
+    button.disabled = true;
+    document.querySelector("#book-completed").textContent = " · ✓ Опрацьовано";
   } else if (lessonGo) {
-    state.lastLesson = lessonGo;
-    document.body.dataset.jump = "yes";
-    save();
-    go(lessonRoute);
+    const [chapter, lesson] = lessonGo.split(".").map(Number);
+    go(textbookRoute(chapter - 1, lesson - 1, lessonRoute.startsWith("practice-")));
   } else if (position !== undefined) {
     const draft = state.drafts[button.closest("form").dataset.key];
     draft.position = Number(position);
