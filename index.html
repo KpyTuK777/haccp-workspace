@@ -31,9 +31,15 @@ h1,h2,h3,summary,legend,.source,.option span {overflow-wrap:anywhere}
   label.option input {flex:none;width:18px;height:18px;margin:3px 0 0}
   .quiz-pager button {min-height:44px}
 }
+.header-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.account-card{max-width:540px}
+.account-card form{display:grid;gap:10px;margin-top:16px}
+.account-card input{min-height:44px;padding:9px;border:1px solid var(--line);border-radius:8px;font:inherit;background:white;color:var(--ink)}
+.account-card button[aria-pressed=true]{background:var(--mint);border-color:#8cb89e;font-weight:700}
+[hidden]{display:none!important}
 </style>
 </head>
-<body><header><strong class="brand">HACCP Academy</strong><button id="home" type="button">Огляд курсу</button></header>
+<body><header><strong class="brand">HACCP Academy</strong><div class="header-actions"><button id="home" type="button">Огляд курсу</button><button type="button" id="account-button" data-go="account" hidden>Мій акаунт</button></div></header>
 <div class="layout"><aside><div class="navtitle">ПРОГРАМА КУРСУ</div><button type="button" id="mobile-menu" class="mobile-menu" aria-controls="navigation" aria-expanded="false">Зміст курсу</button><nav id="navigation" aria-label="Модулі курсу"></nav></aside><main id="content" tabindex="-1"></main></div>
 <script>
 const modules = [
@@ -186,22 +192,26 @@ const allQuestions = moduleQuestions.flat();
 const questionById = new Map(allQuestions.map(question => [question.id, question]));
 const ready = index => moduleQuestions[index].length >= READY_SIZE;
 let diskAvailable = true;
-function loadState() {
+function storageKey() {
+  return currentUser ? `${COURSE_KEY}:account:${currentUser.id}` : COURSE_KEY;
+}
+function loadState(key = storageKey()) {
   try {
-    const raw = window.localStorage.getItem(COURSE_KEY);
+    const raw = window.localStorage.getItem(key);
     if (raw) return JSON.parse(raw);
   } catch {
     diskAvailable = false;
   }
   return {completed: {}, attempts: [], drafts: {}};
 }
-const state = loadState();
+let state;
 function save() {
   try {
-    window.localStorage.setItem(COURSE_KEY, JSON.stringify(state));
+    window.localStorage.setItem(storageKey(), JSON.stringify(state));
   } catch {
     diskAvailable = false;
   }
+  queueProgressSync();
 }
 const main = document.querySelector("#content");
 const navigation = document.querySelector("#navigation");
@@ -440,7 +450,8 @@ function render() {
     navLink("practice", "Практикум", "◈") +
     navLink("history", "Історія й повторення", "↻") +
     navLink("sources", "Матриця джерел", "☰");
-  if (moduleIndex >= 0) main.innerHTML = moduleView(moduleIndex);
+  if (route === "account") main.innerHTML = accountView();
+  else if (moduleIndex >= 0) main.innerHTML = moduleView(moduleIndex);
   else if (practiceIndex >= 0) main.innerHTML = moduleView(practiceIndex, true);
   else if (route === FINAL) main.innerHTML = finalView();
   else if (route === "practice") main.innerHTML = practiceView();
@@ -496,6 +507,7 @@ document.addEventListener("change", event => {
   main.querySelector(`input[value="${id}"]`).focus({preventScroll:true});
 });
 document.addEventListener("submit", event => {
+  if (event.target.id === "account-form") { void submitAccount(event); return; }
   if (event.target.id !== "answer-form") return;
   event.preventDefault();
   const draft = state.drafts[event.target.dataset.key];
@@ -507,13 +519,170 @@ document.addEventListener("submit", event => {
     return;
   }
   const score = draft.ids.filter(id => draft.answers[id] === 0).length;
-  state.attempts.push({target: draft.target, practice: draft.practice, ids: draft.ids, answers: draft.answers, score, at: new Date().toISOString()});
+  state.attempts.push({id:window.crypto?.randomUUID?.(), target: draft.target, practice: draft.practice, ids: draft.ids, answers: draft.answers, score, at: new Date().toISOString()});
   delete state.drafts[draft.key];
   save();
   go(`result-${state.attempts.length - 1}`);
 });
+let accountClient = null;
+let accountModule = null;
+let currentUser = null;
+let pendingUser = null;
+let accountState = "loading";
+let accountMode = "signin";
+let progressSync = Promise.resolve();
+let syncMessage = "";
+const accountButton = document.querySelector("#account-button");
+
+function showSync(message) {
+  syncMessage = message;
+  const status = document.querySelector("#progress-sync");
+  if (status) status.textContent = message;
+}
+
+function queueProgressSync() {
+  if (!currentUser || !accountClient) return;
+  const userId = currentUser.id;
+  const snapshot = {completed:{...state.completed}, attempts:state.attempts.slice()};
+  progressSync = progressSync.catch(() => {}).then(async () => {
+    if (currentUser?.id !== userId) return;
+    try {
+      await accountClient.saveProgress(userId, snapshot);
+      if (currentUser?.id === userId) showSync("Прогрес збережено в акаунті.");
+    } catch {
+      if (currentUser?.id === userId) showSync("Синхронізацію відкладено. Спробуй знову після відновлення з’єднання.");
+    }
+  });
+}
+
+async function setCurrentUser(user) {
+  pendingUser = user;
+  if (!accountClient || (currentUser?.id || null) === (user?.id || null)) return;
+  currentUser = user;
+  state = loadState();
+  showSync(user ? "Завантажую прогрес акаунта…" : "");
+  render();
+  if (!user) return;
+  try {
+    const remote = await accountClient.getProgress(user.id);
+    if (currentUser?.id !== user.id) return;
+    state = accountModule.mergeProgress(state, remote);
+    save();
+    const quizOpen = main.querySelector("#answer-form");
+    if (!quizOpen) render();
+  } catch {
+    if (currentUser?.id === user.id) showSync("Прогрес із сервера поки недоступний. На цьому пристрої працює збережена копія.");
+  }
+}
+
+function accountView() {
+  const heading = hero("HACCP Academy 2.0", "Мій акаунт", "Зберігай пройдені уроки й результати тестів у своєму акаунті.");
+  if (accountState !== "ready") {
+    return heading + `<section class="card"><p>${accountState === "loading"
+      ? "Підключаю сервіс входу…"
+      : accountState === "error" ? "Сервіс входу зараз недоступний."
+      : "Вхід буде доступний після підключення сервісу облікових записів."}</p>${link("overview", "До курсу")}</section>`;
+  }
+  if (currentUser) {
+    const guest = loadState(COURSE_KEY);
+    const importControl = Object.keys(guest.completed).length || guest.attempts.length
+      ? '<button type="button" id="import-guest">Додати прогрес без входу</button>' : "";
+    return heading + `<section class="card"><p><strong>${esc(currentUser.email || "Вхід виконано")}</strong></p>
+      <p id="progress-sync" role="status">${esc(syncMessage)}</p>
+      <div class="row">${link("overview", "До курсу", true)}${importControl}
+      <button type="button" id="retry-sync">Синхронізувати</button>
+      <button type="button" id="account-logout">Вийти</button></div></section>`;
+  }
+  const signup = accountMode === "signup";
+  return heading + `<section class="card account-card">
+    <div class="row">
+      <button type="button" data-account-mode="signin" aria-pressed="${!signup}">Вхід</button>
+      <button type="button" data-account-mode="signup" aria-pressed="${signup}">Реєстрація</button>
+    </div>
+    <form id="account-form">
+      <label for="account-email">Email (логін)</label>
+      <input id="account-email" name="email" type="email" autocomplete="username" required maxlength="254">
+      <label for="account-password">Пароль</label>
+      <input id="account-password" name="password" type="password" autocomplete="${signup ? "new-password" : "current-password"}" ${signup ? 'minlength="8"' : ""} required>
+      <button class="primary" type="submit">${signup ? "Створити акаунт" : "Увійти"}</button>
+      <p id="account-feedback" role="status"></p>
+    </form></section>`;
+}
+
+async function submitAccount(event) {
+  event.preventDefault();
+  if (!accountClient) return;
+  const form = event.target;
+  const mode = accountMode;
+  const values = new FormData(form);
+  const submit = form.querySelector('[type="submit"]');
+  const feedback = form.querySelector("#account-feedback");
+  submit.disabled = true;
+  feedback.textContent = "Зачекай…";
+  try {
+    const result = await accountClient.authenticate(mode, String(values.get("email")).trim(), String(values.get("password")));
+    form.elements.password.value = "";
+    if (result.session) {
+      await setCurrentUser(result.session.user);
+      go("overview");
+    } else {
+      feedback.textContent = "Перевір пошту та підтверди адресу. Потім увійди в акаунт.";
+    }
+  } catch (error) {
+    feedback.textContent = error.code === "email_not_confirmed"
+      ? "Спочатку підтверди свою адресу електронної пошти."
+      : mode === "signup" ? "Створити акаунт не вдалося. Перевір email або спробуй пізніше."
+      : "Увійти не вдалося. Перевір email і пароль або спробуй пізніше.";
+  } finally {
+    submit.disabled = false;
+  }
+}
+
+async function initializeAccounts() {
+  try {
+    accountModule = await import("./accounts.mjs");
+    accountClient = await accountModule.connectAccounts(user => { void setCurrentUser(user); });
+    accountState = accountClient ? "ready" : "unconfigured";
+    if (pendingUser && accountClient) await setCurrentUser(pendingUser);
+  } catch {
+    accountState = "error";
+  }
+  accountButton.hidden = false;
+  if (window.location.hash === "#account") render();
+}
+
+document.addEventListener("click", async event => {
+  const button = event.target.closest("button");
+  if (!button) return;
+  if (button.dataset.accountMode) {
+    accountMode = button.dataset.accountMode;
+    render();
+  } else if (button.id === "account-logout" && accountClient) {
+    button.disabled = true;
+    try {
+      await accountClient.logout();
+      await setCurrentUser(null);
+      go("account");
+    } catch {
+      showSync("Вийти не вдалося. Спробуй ще раз.");
+      button.disabled = false;
+    }
+  } else if (button.id === "retry-sync") {
+    queueProgressSync();
+  } else if (button.id === "import-guest" && currentUser) {
+    if (!window.confirm("Додати локальні уроки й результати тестів до цього акаунта?")) return;
+    state = accountModule.mergeProgress(state, loadState(COURSE_KEY));
+    save();
+    showSync("Локальний прогрес додано. Синхронізую…");
+  }
+});
+
+window.addEventListener("online", queueProgressSync);
+
+state = loadState();
 window.addEventListener("hashchange", render);
 render();
+if (location.protocol !== "file:") void initializeAccounts();
 </script>
 </body>
 </html>
