@@ -27,8 +27,8 @@ export async function connectAccounts(onUser) {
     auth: {storageKey:"haccp-academy-account-v1", flowType:"pkce"}
   });
   client.auth.onAuthStateChange((event, session) => {
-    if (["INITIAL_SESSION","SIGNED_IN","SIGNED_OUT"].includes(event)) {
-      queueMicrotask(() => onUser(session?.user || null));
+    if (["INITIAL_SESSION","SIGNED_IN","SIGNED_OUT","PASSWORD_RECOVERY"].includes(event)) {
+      queueMicrotask(() => onUser(session?.user || null, event));
     }
   });
   const redirect = new URL("./", location.href).href;
@@ -39,6 +39,14 @@ export async function connectAccounts(onUser) {
         : await client.auth.signInWithPassword({email, password});
       if (result.error) throw result.error;
       return result.data;
+    },
+    async requestPasswordReset(email) {
+      const {error} = await client.auth.resetPasswordForEmail(email, {redirectTo:redirect});
+      if (error) throw error;
+    },
+    async updatePassword(password) {
+      const {error} = await client.auth.updateUser({password});
+      if (error) throw error;
     },
     async logout() {
       const {error} = await client.auth.signOut({scope:"local"});
