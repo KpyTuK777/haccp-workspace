@@ -1,0 +1,61 @@
+const progressTable = "academy_progress";
+
+export function mergeProgress(local, remote) {
+  const completed = {...(local.completed || {})};
+  for (const [lesson, date] of Object.entries(remote.completed || {})) {
+    if (!completed[lesson] || date > completed[lesson]) completed[lesson] = date;
+  }
+  const attempts = new Map();
+  for (const item of [...(local.attempts || []), ...(remote.attempts || [])]) {
+    const key = item.id || [item.at, item.target, item.practice, item.ids, Object.entries(item.answers || {}).sort()].join("|");
+    attempts.set(key, item);
+  }
+  return {...local, completed, attempts:[...attempts.values()].sort((a,b) => a.at.localeCompare(b.at))};
+}
+
+export async function connectAccounts(onUser) {
+  if (location.protocol !== "https:" && location.hostname !== "localhost") return null;
+  const response = await fetch("./accounts-config.json", {cache:"no-cache"});
+  if (!response.ok) throw new Error("configuration");
+  const {url, publishableKey} = await response.json();
+  if (!url && !publishableKey) return null;
+  if (!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(url)
+      || !/^sb_publishable_[A-Za-z0-9_-]+$/.test(publishableKey)) throw new Error("configuration");
+
+  const {createClient} = await import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm");
+  const client = createClient(url, publishableKey, {
+    auth: {storageKey:"haccp-academy-account-v1", flowType:"pkce"}
+  });
+  client.auth.onAuthStateChange((event, session) => {
+    if (["INITIAL_SESSION","SIGNED_IN","SIGNED_OUT"].includes(event)) {
+      queueMicrotask(() => onUser(session?.user || null));
+    }
+  });
+  const redirect = new URL("./", location.href).href;
+  return {
+    async authenticate(mode, email, password) {
+      const result = mode === "signup"
+        ? await client.auth.signUp({email, password, options:{emailRedirectTo:redirect}})
+        : await client.auth.signInWithPassword({email, password});
+      if (result.error) throw result.error;
+      return result.data;
+    },
+    async logout() {
+      const {error} = await client.auth.signOut({scope:"local"});
+      if (error) throw error;
+    },
+    async getProgress(userId) {
+      const {data, error} = await client.from(progressTable).select("completed,attempts").eq("user_id", userId).maybeSingle();
+      if (error) throw error;
+      return data || {};
+    },
+    async saveProgress(userId, state) {
+      const {error} = await client.rpc("save_academy_progress", {
+        expected_user:userId,
+        lesson_progress:state.completed,
+        test_attempts:state.attempts
+      });
+      if (error) throw error;
+    }
+  };
+}
