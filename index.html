@@ -787,6 +787,15 @@ let currentUser = null;
 let pendingUser = null;
 let accountState = "loading";
 let accountMode = "signin";
+let recoveryNotice = "";
+const recoveryStorageKey = "haccp-academy-recovery-user";
+function recoveryUser(value) {
+  try {
+    if (value === null) window.sessionStorage.removeItem(recoveryStorageKey);
+    else if (value) window.sessionStorage.setItem(recoveryStorageKey, value);
+    return window.sessionStorage.getItem(recoveryStorageKey);
+  } catch { return null; }
+}
 let progressSync = Promise.resolve();
 let syncMessage = "";
 const accountButton = document.querySelector("#account-button");
@@ -856,7 +865,7 @@ function accountView() {
       <label for="recovery-email">Email зареєстрованого акаунта</label>
       <input id="recovery-email" name="email" type="email" autocomplete="username" required maxlength="254">
       <button class="primary" type="submit">Надіслати лист для відновлення</button>
-      <p id="account-feedback" role="status"></p></form></section>`;
+      <p id="account-feedback" role="status">${esc(recoveryNotice)}</p></form></section>`;
   }
   if (currentUser) {
     const guest = loadState(COURSE_KEY);
@@ -896,12 +905,14 @@ async function submitAccount(event) {
   feedback.textContent = "Зачекай…";
   try {
     if (mode === "recover") {
+      recoveryNotice = "";
       await accountClient.requestPasswordReset(String(values.get("email")).trim());
       feedback.textContent = "Якщо відновлення доступне для цієї адреси, надійде лист. Відкрий його посилання в цьому самому браузері.";
       return;
     }
     if (mode === "reset") {
       await accountClient.updatePassword(String(values.get("password")));
+      recoveryUser(null);
       accountMode = "signin";
       await accountClient.logout();
       await setCurrentUser(null);
@@ -933,9 +944,14 @@ async function submitAccount(event) {
 
 async function initializeAccounts() {
   try {
-    accountModule = await import("./accounts.mjs?v=2");
+    accountModule = await import("./accounts.mjs?v=3");
     accountClient = await accountModule.connectAccounts((user, event) => {
-      if (event === "PASSWORD_RECOVERY" && user) {
+      if (event === "RECOVERY_FAILED") {
+        accountMode = "recover";
+        recoveryNotice = "Посилання не вдалося підтвердити. Запроси новий лист і відкрий найсвіжіше посилання в тому самому браузері та профілі.";
+      }
+      if (user && (event === "PASSWORD_RECOVERY" || recoveryUser() === user.id)) {
+        recoveryUser(user.id);
         accountMode = "reset";
         window.history.replaceState(null, "", "#account");
       }
