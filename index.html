@@ -42,6 +42,20 @@ h1,h2,h3,summary,legend,.source,.option span {overflow-wrap:anywhere}
 .textbook-summary {padding:12px 15px;background:var(--mint);border-radius:10px;margin:16px 0}
 .textbook-summary h3 {margin:0 0 5px}
 .textbook-summary p {margin:0}
+.layout.auth-required{display:block;max-width:820px}
+.module-entry{border:1px solid transparent}
+.module-locked,.module-locked:hover{background:#e0e3e1;color:#46504b;border-color:#cdd3cf}
+.module-locked span,.module-locked small{color:#46504b}
+.module-passed,.module-passed:hover{background:#d9f3e1;color:#145338;border-color:#91cda5}
+.module-passed span,.module-passed small{color:#145338}
+.module-current,.module-current:hover{background:#e2edf9;color:#153e63;border-color:#81a8cd;font-weight:750}
+.module-current span,.module-current small{color:#153e63}
+.module-entry[aria-current=page]{box-shadow:inset 0 0 0 2px #4679a7}
+nav .module-entry[aria-current=page]{background:#e2edf9;border-color:#81a8cd}
+nav .module-passed[aria-current=page]{background:#d9f3e1;border-color:#91cda5}
+nav .module-locked[aria-current=page]{background:#e0e3e1;border-color:#cdd3cf}
+.module-entry .module-status{display:block;font-size:.76rem;line-height:1.25;margin-top:3px}
+nav .module-entry .module-status{padding-left:30px}
 </style>
 </head>
 <body><header><strong class="brand">HACCP Academy</strong><div class="header-actions"><button id="home" type="button">Огляд курсу</button><button type="button" id="account-button" data-go="account" hidden>Мій акаунт</button></div></header>
@@ -461,6 +475,18 @@ const routeIndex = (route, pattern) => {
 const officialAttempts = target => state.attempts.filter(item => item.target === target && !item.practice);
 const passed = index => officialAttempts(String(index)).some(item => item.score >= Math.ceil(item.ids.length * PASS));
 const openModule = index => modules.slice(0, index).every((_, previous) => passed(previous));
+function currentModule(route = window.location.hash.slice(1)) {
+  const selected = routeIndex(route, /^mod-(\d+)$/);
+  if (selected >= 0 && openModule(selected)) return selected;
+  return modules.findIndex((_, index) => openModule(index) && !passed(index));
+}
+function moduleStatus(index, current) {
+  if (passed(index)) return {className:"module-passed",text:"Складено",icon:"✓"};
+  if (!openModule(index)) return {className:"module-locked",text:"Заблоковано",icon:"🔒"};
+  const number = String(index + 1).padStart(2,"0");
+  if (index === current) return {className:"module-current",text:"Поточний модуль",icon:number};
+  return {className:"",text:"Доступно",icon:number};
+}
 const openExam = () => modules.every((_, index) => ready(index) && passed(index));
 const completed = id => Boolean(state.completed[id]);
 const lessonId = (moduleIndex, lessonIndex) => `${moduleIndex + 1}.${lessonIndex + 1}`;
@@ -502,6 +528,7 @@ function pickQuestions(bank, count, history) {
   return randomize(pick);
 }
 function start(target, practice) {
+  if (!currentUser) return;
   const final = target === FINAL;
   const selected = Number(target);
   if (!practice && (final ? !openExam() : !openModule(selected) || !ready(selected))) return;
@@ -541,9 +568,10 @@ function overview() {
     `<div class="row">${link(nextRoute, state.lastLesson || state.attempts.length ? "Продовжити" : "Почати курс", true)}${link("practice", "Практикум")}</div>`) +
     progressCard() +
     `<div class="card"><h2>Стан програми</h2><p>Публічна пілотна версія. Пілотний модуль містить банк із ${moduleQuestions[0].length} запитань. Інші модулі доступні як навчальні матеріали в практикумі. Залік модуля — 9/10, фінальний іспит відкривається після заліку всіх модулів.</p></div>
-    <h2 class="section-title">Модулі</h2><div class="grid">${modules.map(([title, , lessons], index) =>
-      `<button class="tile" data-go="${moduleRoute(index)}"><small>Модуль ${index + 1} · ${lessons.length} уроки</small><strong>${esc(title)}</strong><small>${passed(index) ? "Складено" : !openModule(index) ? "Заблоковано" : ready(index) ? "Доступно" : "Матеріали готові до практики"}</small></button>`
-    ).join("")}</div>`;
+    <h2 class="section-title">Модулі</h2><div class="grid">${modules.map(([title, , lessons], index) => {
+      const status = moduleStatus(index, next);
+      return `<button class="tile module-entry ${status.className}" data-go="${moduleRoute(index)}"><small>Модуль ${index + 1} · ${lessons.length} уроки</small><strong>${esc(title)}</strong><small class="module-status">${status.text}</small></button>`;
+    }).join("")}</div>`;
 }
 function moduleView(index, practice = false) {
   const [title, period, lessons] = modules[index];
@@ -652,12 +680,29 @@ function sourcesView() {
 }
 function render() {
   closeMenu();
+  const authenticated = Boolean(currentUser);
+  document.querySelector(".layout").classList.toggle("auth-required", !authenticated);
+  navigation.closest("aside").hidden = !authenticated;
+  document.querySelector("#home").hidden = !authenticated;
+  accountButton.hidden = !authenticated;
+  if (!authenticated) {
+    navigation.innerHTML = "";
+    main.innerHTML = accountView();
+    main.focus({preventScroll:true});
+    window.scrollTo(0, 0);
+    return;
+  }
+
   const route = window.location.hash.slice(1) || "overview";
   const moduleIndex = routeIndex(route, /^mod-(\d+)$/);
   const practiceIndex = routeIndex(route, /^practice-(\d+)$/);
   const navLink = (id, title, label) => `<button data-go="${id}" ${id === route ? 'aria-current="page"' : ""}><span>${label}</span>${esc(title)}</button>`;
-  navigation.innerHTML = modules.map(([title], index) =>
-    navLink(moduleRoute(index), title, passed(index) ? "✓" : openModule(index) ? String(index + 1).padStart(2,"0") : "🔒")).join("") +
+  const current = currentModule(route);
+  navigation.innerHTML = modules.map(([title], index) => {
+    const id = moduleRoute(index);
+    const status = moduleStatus(index, current);
+    return `<button class="module-entry ${status.className}" data-go="${id}" ${id === route ? 'aria-current="page"' : ""}><span aria-hidden="true">${status.icon}</span>${esc(title)}<small class="module-status">${status.text}</small></button>`;
+  }).join("") +
     navLink(FINAL, "Іспит", openExam() ? "✓" : "🔒") +
     navLink("practice", "Практикум", "◈") +
     navLink("history", "Історія й повторення", "↻") +
@@ -685,7 +730,7 @@ function render() {
 document.querySelector("#home").addEventListener("click", () => go("overview"));
 document.addEventListener("click", event => {
   const button = event.target.closest("button");
-  if (!button) return;
+  if (!button || !currentUser) return;
   const {go: destination, start: target, practice, complete, position, lessonGo, moduleRoute: lessonRoute} = button.dataset;
   if (destination) go(destination);
   else if (target) start(target, practice === "true");
@@ -709,7 +754,7 @@ document.addEventListener("click", event => {
   }
 });
 document.addEventListener("change", event => {
-  if (event.target.name !== "answer") return;
+  if (!currentUser || event.target.name !== "answer") return;
   const form = event.target.closest("form");
   const draft = state.drafts[form.dataset.key];
   draft.answers[draft.ids[draft.position]] = Number(event.target.value);
@@ -720,7 +765,7 @@ document.addEventListener("change", event => {
 });
 document.addEventListener("submit", event => {
   if (event.target.id === "account-form") { void submitAccount(event); return; }
-  if (event.target.id !== "answer-form") return;
+  if (!currentUser || event.target.id !== "answer-form") return;
   event.preventDefault();
   const draft = state.drafts[event.target.dataset.key];
   if (!draft) return;
@@ -788,12 +833,13 @@ async function setCurrentUser(user) {
 }
 
 function accountView() {
-  const heading = hero("HACCP Academy 2.0", "Мій акаунт", "Зберігай пройдені уроки й результати тестів у своєму акаунті.");
+  const heading = hero("HACCP Academy 2.0", currentUser ? "Мій акаунт" : "Увійди, щоб відкрити курс",
+    currentUser ? "Зберігай пройдені уроки й результати тестів у своєму акаунті." : "Створи акаунт або увійди, щоб почати навчання. Завершені уроки та оцінки зберігаються у твоєму профілі.");
   if (accountState !== "ready") {
     return heading + `<section class="card"><p>${accountState === "loading"
       ? "Підключаю сервіс входу…"
       : accountState === "error" ? "Сервіс входу зараз недоступний."
-      : "Вхід буде доступний після підключення сервісу облікових записів."}</p>${link("overview", "До курсу")}</section>`;
+      : "Вхід доступний в онлайн-версії курсу."}</p></section>`;
   }
   if (currentUser) {
     const guest = loadState(COURSE_KEY);
@@ -859,8 +905,7 @@ async function initializeAccounts() {
   } catch {
     accountState = "error";
   }
-  accountButton.hidden = false;
-  if (window.location.hash === "#account") render();
+  render();
 }
 
 document.addEventListener("click", async event => {
@@ -893,6 +938,7 @@ window.addEventListener("online", queueProgressSync);
 
 state = loadState();
 window.addEventListener("hashchange", render);
+if (location.protocol === "file:") accountState = "unconfigured";
 render();
 if (location.protocol !== "file:") void initializeAccounts();
 </script>
