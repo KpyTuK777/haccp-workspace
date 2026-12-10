@@ -680,7 +680,7 @@ function sourcesView() {
 }
 function render() {
   closeMenu();
-  const authenticated = Boolean(currentUser);
+  const authenticated = Boolean(currentUser) && accountMode !== "reset";
   document.querySelector(".layout").classList.toggle("auth-required", !authenticated);
   navigation.closest("aside").hidden = !authenticated;
   document.querySelector("#home").hidden = !authenticated;
@@ -841,6 +841,23 @@ function accountView() {
       : accountState === "error" ? "Сервіс входу зараз недоступний."
       : "Вхід доступний в онлайн-версії курсу."}</p></section>`;
   }
+  if (accountMode === "reset" && currentUser) {
+    return hero("HACCP Academy 2.0", "Новий пароль", "Задай новий пароль для свого акаунта.") +
+      `<section class="card account-card"><form id="account-form">
+      <label for="new-password">Новий пароль</label>
+      <input id="new-password" name="password" type="password" autocomplete="new-password" minlength="8" required>
+      <button class="primary" type="submit">Зберегти пароль</button>
+      <p id="account-feedback" role="status"></p></form></section>`;
+  }
+  if (accountMode === "recover" && !currentUser) {
+    return heading + `<section class="card account-card">
+      <button type="button" data-account-mode="signin">Назад до входу</button>
+      <form id="account-form">
+      <label for="recovery-email">Email зареєстрованого акаунта</label>
+      <input id="recovery-email" name="email" type="email" autocomplete="username" required maxlength="254">
+      <button class="primary" type="submit">Надіслати лист для відновлення</button>
+      <p id="account-feedback" role="status"></p></form></section>`;
+  }
   if (currentUser) {
     const guest = loadState(COURSE_KEY);
     const importControl = Object.keys(guest.completed).length || guest.attempts.length
@@ -864,7 +881,7 @@ function accountView() {
       <input id="account-password" name="password" type="password" autocomplete="${signup ? "new-password" : "current-password"}" ${signup ? 'minlength="8"' : ""} required>
       <button class="primary" type="submit">${signup ? "Створити акаунт" : "Увійти"}</button>
       <p id="account-feedback" role="status"></p>
-    </form></section>`;
+    </form>${signup ? "" : '<button type="button" data-account-mode="recover">Забув пароль</button>'}</section>`;
 }
 
 async function submitAccount(event) {
@@ -878,6 +895,21 @@ async function submitAccount(event) {
   submit.disabled = true;
   feedback.textContent = "Зачекай…";
   try {
+    if (mode === "recover") {
+      await accountClient.requestPasswordReset(String(values.get("email")).trim());
+      feedback.textContent = "Якщо відновлення доступне для цієї адреси, надійде лист. Відкрий його посилання в цьому самому браузері.";
+      return;
+    }
+    if (mode === "reset") {
+      await accountClient.updatePassword(String(values.get("password")));
+      accountMode = "signin";
+      await accountClient.logout();
+      await setCurrentUser(null);
+      window.history.replaceState(null, "", "#account");
+      render();
+      document.querySelector("#account-feedback").textContent = "Пароль оновлено. Увійди з новим паролем.";
+      return;
+    }
     const result = await accountClient.authenticate(mode, String(values.get("email")).trim(), String(values.get("password")));
     form.elements.password.value = "";
     if (result.session) {
@@ -887,7 +919,10 @@ async function submitAccount(event) {
       feedback.textContent = "Перевір пошту та підтверди адресу. Потім увійди в акаунт.";
     }
   } catch (error) {
-    feedback.textContent = error.code === "email_not_confirmed"
+    feedback.textContent = mode === "reset" ? "Не вдалося завершити зміну пароля. Відкрий новий лист для відновлення і спробуй ще раз."
+      : mode === "recover" ? "Не вдалося надіслати запит. Спробуй ще раз трохи пізніше."
+      : error.code === "invalid_credentials" ? "Email або пароль не збігаються. Перевір дані чи скористайся відновленням пароля."
+      : error.code === "email_not_confirmed"
       ? "Спочатку підтверди свою адресу електронної пошти."
       : mode === "signup" ? "Створити акаунт не вдалося. Перевір email або спробуй пізніше."
       : "Увійти не вдалося. Перевір email і пароль або спробуй пізніше.";
@@ -898,8 +933,15 @@ async function submitAccount(event) {
 
 async function initializeAccounts() {
   try {
-    accountModule = await import("./accounts.mjs");
-    accountClient = await accountModule.connectAccounts(user => { void setCurrentUser(user); });
+    accountModule = await import("./accounts.mjs?v=2");
+    accountClient = await accountModule.connectAccounts((user, event) => {
+      if (event === "PASSWORD_RECOVERY" && user) {
+        accountMode = "reset";
+        window.history.replaceState(null, "", "#account");
+      }
+      void setCurrentUser(user);
+      if (event === "PASSWORD_RECOVERY" && accountClient) render();
+    });
     accountState = accountClient ? "ready" : "unconfigured";
     if (pendingUser && accountClient) await setCurrentUser(pendingUser);
   } catch {
