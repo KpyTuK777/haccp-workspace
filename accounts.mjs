@@ -23,15 +23,31 @@ export async function connectAccounts(onUser) {
       || !/^sb_publishable_[A-Za-z0-9_-]+$/.test(publishableKey)) throw new Error("configuration");
 
   const {createClient} = await import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm");
+  const callback = new URL(location.href);
+  const recoveryCallback = callback.searchParams.get("recovery") === "1";
+  const redirect = new URL("./", location.href).href;
+  const recoveryRedirect = new URL(redirect);
+  recoveryRedirect.searchParams.set("recovery", "1");
   const client = createClient(url, publishableKey, {
-    auth: {storageKey:"haccp-academy-account-v1", flowType:"pkce"}
+    auth: {storageKey:"haccp-academy-account-v1", flowType:"pkce", detectSessionInUrl:!recoveryCallback}
   });
+  if (recoveryCallback) {
+    const code = callback.searchParams.get("code");
+    history.replaceState(null, "", redirect + "#account");
+    try {
+      if (!code) throw new Error("missing-recovery-code");
+      const {data, error} = await client.auth.exchangeCodeForSession(code);
+      if (error || !data.user) throw error || new Error("missing-recovery-session");
+      onUser(data.user, "PASSWORD_RECOVERY");
+    } catch {
+      onUser(null, "RECOVERY_FAILED");
+    }
+  }
   client.auth.onAuthStateChange((event, session) => {
     if (["INITIAL_SESSION","SIGNED_IN","SIGNED_OUT","PASSWORD_RECOVERY"].includes(event)) {
       queueMicrotask(() => onUser(session?.user || null, event));
     }
   });
-  const redirect = new URL("./", location.href).href;
   return {
     async authenticate(mode, email, password) {
       const result = mode === "signup"
@@ -41,7 +57,7 @@ export async function connectAccounts(onUser) {
       return result.data;
     },
     async requestPasswordReset(email) {
-      const {error} = await client.auth.resetPasswordForEmail(email, {redirectTo:redirect});
+      const {error} = await client.auth.resetPasswordForEmail(email, {redirectTo:recoveryRedirect.href});
       if (error) throw error;
     },
     async updatePassword(password) {
